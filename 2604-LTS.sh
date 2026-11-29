@@ -185,6 +185,38 @@ https://packagecloud.io/ookla/speedtest-cli/ubuntu/ jammy main" \
     sudo rm -f /etc/apt/sources.list.d/ookla_speedtest-cli.list.disabled
 }
 
+# sops: neither Ubuntu nor snap packages it, so install the upstream
+# release binary.  The hashes come from the release's checksums file;
+# to upgrade, bump SOPS_VERSION and copy the linux.amd64 and
+# linux.arm64 lines from
+# https://github.com/getsops/sops/releases/download/v$SOPS_VERSION/sops-v$SOPS_VERSION.checksums.txt
+SOPS_VERSION=3.13.3
+declare -A SOPS_SHA256=(
+    [amd64]=e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+    [arm64]=53b0abacd38ef1b12a66d6c100956691b9cefce018d91f81e73ddf7438b94d77
+)
+install_sops() {
+    local arch tmp
+    if [[ "$(/usr/local/bin/sops --version --disable-version-check 2>/dev/null)" == "sops $SOPS_VERSION"* ]]; then
+        return
+    fi
+    echo "Installing sops $SOPS_VERSION."
+    arch="$(dpkg --print-architecture)"
+    if [[ -z "${SOPS_SHA256[$arch]:-}" ]]; then
+        failures+=("sops: no checksum for $arch")
+        return
+    fi
+    tmp="$(mktemp)"
+    if curl -fsSL -o "$tmp" \
+            "https://github.com/getsops/sops/releases/download/v$SOPS_VERSION/sops-v$SOPS_VERSION.linux.$arch" \
+        && echo "${SOPS_SHA256[$arch]}  $tmp" | sha256sum --check --quiet; then
+        sudo install -m 0755 "$tmp" /usr/local/bin/sops
+    else
+        failures+=("sops $SOPS_VERSION download or checksum")
+    fi
+    rm -f "$tmp"
+}
+
 install_snaps() {
     echo "Installing snaps."
     if ! snap list node >/dev/null 2>&1; then
@@ -309,6 +341,8 @@ echo "Installing Ookla speedtest."
 apt_install_missing speedtest
 # The wrapper script expects the binary at /usr/local/bin/speedtest.
 sudo ln -sf /usr/bin/speedtest /usr/local/bin/speedtest
+
+install_sops
 
 if [[ "$HOST_ROLE" == desktop ]]; then
     install_snaps
