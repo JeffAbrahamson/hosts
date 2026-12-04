@@ -93,6 +93,7 @@ libreoffice
 libsecret-tools
 libsensors-dev
 libsodium-dev
+libzxcvbn-dev
 light
 make-doc
 mako-notifier
